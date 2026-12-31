@@ -27,6 +27,9 @@ short German summary ("Kurz") for the store notes and the testers.
   own آ. In Arabic and Persian a word across is read from right to left and the rack runs right to left; the
   start options say so. New rules version: older builds do not play Wortgewandt with this one over the
   network.
+- **Wortgewandt: the board zooms back out** when the tiles laid this turn are taken back one by one (on a
+  phone the board zooms in on the first tile; until now it zoomed out only after "Alle Steine zurücknehmen"
+  or the move). A zoom made by hand stays.
 
 ## [1.1.1] – 2026-11-15 (TestFlight)
 

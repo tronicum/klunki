@@ -158,11 +158,13 @@ void main() {
       await tap('wordtiles-accept');
       const place = 'Ziehe Steine aufs Brett oder tippe einen Stein und dann ein Feld.';
       expect(hint(tester), '$place $zoom');
-      // Lay a tile (the phone zooms in on it), take it back: zoomed, the
-      // short hint.
+      // Lay a tile (the phone zooms in on it), take it back: zoomed out
+      // again, the long hint; zoomed by the button, the short one.
       await tap('wordtiles-rack-0');
       await tap('wordtiles-sq-8-7');
       await tap('wordtiles-sq-8-7');
+      expect(hint(tester), '$place $zoom');
+      await tap('wordtiles-zoom');
       expect(hint(tester), place);
       expect(tester.takeException(), isNull);
     });

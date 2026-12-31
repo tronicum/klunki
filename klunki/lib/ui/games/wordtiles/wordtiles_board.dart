@@ -243,6 +243,11 @@ class _WordTilesBoardState extends State<WordTilesBoard> with SingleTickerProvid
 
   late final BoardZoom _zoom = BoardZoom(vsync: this);
 
+  /// The scale of the automatic zoom on the first tile laid, while that
+  /// zoom is still in place (null once the player zoomed by hand): when the
+  /// last tile of the turn leaves the board again, the board zooms back out.
+  double? _autoScale;
+
   /// The board's visible area (for [BoardPieceDragRecognizer]: only fingers
   /// there can pinch it).
   final GlobalKey _boardClip = GlobalKey();
@@ -486,6 +491,7 @@ class _WordTilesBoardState extends State<WordTilesBoard> with SingleTickerProvid
     _order = List.generate(_rack.length, (i) => i);
     _loadBench();
     _zoom.reset();
+    _autoScale = null;
   }
 
   // ------------------------------------------------------------ bench
@@ -558,6 +564,7 @@ class _WordTilesBoardState extends State<WordTilesBoard> with SingleTickerProvid
       _notice = null;
       _saveBench();
     });
+    if (fromSquare != null) _zoomOutIfEmpty();
   }
 
   void _benchToRack(int rackIndex) {
@@ -650,12 +657,15 @@ class _WordTilesBoardState extends State<WordTilesBoard> with SingleTickerProvid
     if (first) _autoZoom(sq);
   }
 
-  void _takeBack(int sq) {
+  /// Takes the tile laid this turn on [sq] back to the rack; [replaced]: a
+  /// tile is laid there right away (keep the zoom).
+  void _takeBack(int sq, {bool replaced = false}) {
     setState(() {
       _pending.remove(sq);
       _tried = false;
       _notice = null;
     });
+    if (!replaced) _zoomOutIfEmpty();
   }
 
   void _recallAll() {
@@ -737,6 +747,7 @@ class _WordTilesBoardState extends State<WordTilesBoard> with SingleTickerProvid
       _tried = false;
       _notice = null;
     });
+    _zoomOutIfEmpty();
   }
 
   /// Drops every staged swap (inside setState): the blanks they freed leave
@@ -761,7 +772,7 @@ class _WordTilesBoardState extends State<WordTilesBoard> with SingleTickerProvid
       final sel = _selected;
       if (sel != null) {
         // Swap: the selected tile takes the square.
-        _takeBack(sq);
+        _takeBack(sq, replaced: true);
         _lay(sq, sel);
       } else {
         _takeBack(sq);
@@ -1014,14 +1025,30 @@ class _WordTilesBoardState extends State<WordTilesBoard> with SingleTickerProvid
 
   void _autoZoom(int sq) {
     if (_cell >= WordTilesBoard.autoZoomBelow || _zoomed) return;
+    _autoScale = _zoomScale;
     _zoomTo(_centreOf([sq]), _zoomScale);
   }
 
   void _zoomOut() {
+    _autoScale = null;
     if (_zoomed) _animateTo(Matrix4.identity());
   }
 
+  /// The last tile of this turn left the board: undo the automatic zoom
+  /// (not one the player made by hand).
+  void _zoomOutIfEmpty() {
+    if (_pending.isEmpty && _jokers.isEmpty && _autoScale != null) _zoomOut();
+  }
+
+  /// After a pinch or wheel zoom: a changed scale is the player's own zoom.
+  void _interactionEnded() {
+    final auto = _autoScale;
+    if (auto != null && (_zoom.scale - auto).abs() > 0.01) _autoScale = null;
+    setState(() {});
+  }
+
   void _toggleZoom() {
+    _autoScale = null;
     if (_zoomed) {
       _zoomOut();
       return;
@@ -1596,7 +1623,7 @@ class _WordTilesBoardState extends State<WordTilesBoard> with SingleTickerProvid
               transformationController: _zoom,
               minScale: 1,
               maxScale: 4,
-              onInteractionEnd: (_) => setState(() {}),
+              onInteractionEnd: (_) => _interactionEnded(),
               child: LtrBoard(child: _grid(context, size)),
             ),
           ),
@@ -1761,7 +1788,7 @@ class _WordTilesBoardState extends State<WordTilesBoard> with SingleTickerProvid
             if (d.data.square == sq) return;
             // A rack or bench tile replaces this one (back to the rack); a
             // tile from another square swaps with it ([_drop]).
-            if (d.data.square == null) _takeBack(sq);
+            if (d.data.square == null) _takeBack(sq, replaced: true);
             _drop(d.data, sq);
           },
           builder: (context, _, _) => GestureDetector(

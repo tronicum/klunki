@@ -290,6 +290,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('phone: taking the laid tiles back one by one zooms the board out again', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _start(tester);
+    double scale() =>
+        tester.widget<InteractiveViewer>(find.byType(InteractiveViewer)).transformationController!.value.getMaxScaleOnAxis();
+    await _lay(tester, [(0, 7, 7)]);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(_sq(7, 8));
+    await _lay(tester, [(1, 7, 8)]);
+    await tester.pumpAndSettle();
+    expect(scale(), greaterThan(1.5));
+    await _tap(tester, _sq(7, 8));
+    await tester.pumpAndSettle();
+    expect(scale(), greaterThan(1.5), reason: 'one tile is still on the board');
+    await _tap(tester, _sq(7, 7));
+    await tester.pumpAndSettle();
+    expect(scale(), 1);
+    // A zoom made by hand stays when the board is empty again.
+    await _tap(tester, find.byKey(const Key('wordtiles-zoom')));
+    await tester.pumpAndSettle();
+    await _lay(tester, [(0, 7, 7)]);
+    await tester.pumpAndSettle();
+    await _tap(tester, _sq(7, 7));
+    await tester.pumpAndSettle();
+    expect(scale(), greaterThan(1.5));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Arabic: the board stays left-to-right', (tester) async {
     _tablet(tester);
     await _start(tester, locale: const Locale('ar'));
