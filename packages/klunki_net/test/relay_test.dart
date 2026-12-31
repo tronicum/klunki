@@ -252,6 +252,25 @@ void main() {
       await other.drain<void>();
       client.close(force: true);
     });
+
+    test('a malformed percent escape in the query is a 400, the relay keeps running (KLD-133)', () async {
+      relay = await RelayServer.start(port: 0, address: loopback);
+      final (host, code) = await openRoom(relay);
+      // A WebSocket upgrade (400) and plain HTTP (426, the query is not read).
+      for (final upgrade in [true, false]) {
+        final s = await Socket.connect(loopback, relay.port);
+        s.write('GET /relay?join=%ff HTTP/1.1\r\nHost: x\r\nConnection: ${upgrade ? 'Upgrade' : 'close'}\r\n'
+            '${upgrade ? 'Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n' : ''}'
+            '\r\n');
+        final text = await s.cast<List<int>>().transform(utf8.decoder).first;
+        s.destroy();
+        expect(text, startsWith(upgrade ? 'HTTP/1.1 400' : 'HTTP/1.1 426'));
+      }
+      // The room opened before still takes its guest.
+      final guest = await RelayPeer.connect(relay, 'join=$code');
+      expect(await host.nextJson(), {'t': 'relay.peer'});
+      expect(guest.closed, isFalse);
+    });
   });
 
   group('relay clients (KlunkiHost.startRelay / KlunkiGuest.connectRelay)', () {
@@ -576,6 +595,14 @@ void main() {
         expect(response, isNot(contains('top secret')), reason: path);
         expect(response, anyOf(startsWith('HTTP/1.1 404'), startsWith('HTTP/1.1 400')), reason: path);
       }
+    });
+
+    test('a malformed percent escape in the path is a 400, files are still served (KLD-133)', () async {
+      expect(await rawGet('/%ff'), startsWith('HTTP/1.1 400'));
+      expect(await rawGet('/assets/%e2%28.js'), startsWith('HTTP/1.1 400'));
+      final (status, _, body) = await get('/main.dart.js');
+      expect(status, HttpStatus.ok);
+      expect(body, 'console.log(1)');
     });
 
     tearDownAll(() => client.close(force: true));

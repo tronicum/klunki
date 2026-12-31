@@ -28,6 +28,11 @@ short German summary ("Kurz") for the store notes and the testers.
   start options say so. New rules version: older builds do not play Wortgewandt with this one over the
   network.
 
+### Playing together
+- **The relay no longer stops on a malformed request** (KLD-133): one bad web address (a broken `%` code)
+  sent to the relay used to end it, closing every room. It now answers that request with an error and
+  keeps running.
+
 ## [1.1.1] – 2026-11-15 (TestFlight)
 
 Kurz: Zwei neue Quartett-Decks, Tiere und Motorräder. Wortgewandt jetzt auch zu dritt oder viert über das

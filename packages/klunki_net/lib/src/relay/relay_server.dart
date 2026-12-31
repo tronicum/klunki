@@ -140,7 +140,33 @@ class RelayServer {
 
   // ------------------------------------------------------------------ HTTP
 
+  /// Every request ends here: an error in one request (a malformed
+  /// percent escape in its query or path throws a [FormatException] when
+  /// parsed) answers that request and never reaches the zone, where it
+  /// would stop the whole relay with every room (KLD-133).
   Future<void> _onRequest(HttpRequest request) async {
+    try {
+      await _route(request);
+    } on FormatException {
+      _fail(request, HttpStatus.badRequest, 'Bad request.\n');
+    } catch (_) {
+      _fail(request, HttpStatus.internalServerError, 'Internal error.\n');
+    }
+  }
+
+  /// Answers [request] with [status] if it has not been answered yet.
+  static void _fail(HttpRequest request, int status, String body) {
+    try {
+      _plain(request, status, body);
+    } catch (_) {
+      // Headers already sent or the socket taken by an upgrade: drop it.
+      try {
+        request.response.close().catchError((_) {});
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _route(HttpRequest request) async {
     final path = request.uri.path;
     if (path == relayPath || path == '$relayPath/') return _onRelayRequest(request);
     if (_webRootPath != null) return _serveStatic(request);
@@ -153,6 +179,8 @@ class RelayServer {
       return _plain(request, HttpStatus.upgradeRequired,
           'Klunki relay: connect a WebSocket (?create to host, ?join=CODE to join).\n');
     }
+    // Parsed before the upgrade: a malformed query is a plain 400.
+    final query = request.uri.queryParameters;
     final WebSocket ws;
     try {
       ws = await WebSocketTransformer.upgrade(request);
@@ -160,7 +188,6 @@ class RelayServer {
       return; // a broken upgrade request: dart:io already answered it
     }
     ws.pingInterval = _pingInterval;
-    final query = request.uri.queryParameters;
     if (_closed) return _refuse(ws, 'relay shutting down');
     if (clubCodes != null) {
       if (!await _clubAdmits(ws, request, query[relayClubParam])) return;
