@@ -309,6 +309,23 @@ void main() {
     await _tap(tester, _sq(7, 7));
     await tester.pumpAndSettle();
     expect(scale(), 1);
+    // "Tauschen" takes the laid tiles back too.
+    await _lay(tester, [(0, 7, 7)]);
+    await tester.pumpAndSettle();
+    expect(scale(), greaterThan(1.5));
+    await _tap(tester, find.byKey(const Key('wordtiles-exchange')));
+    await tester.pumpAndSettle();
+    expect(scale(), 1);
+    await _tap(tester, find.byKey(const Key('wordtiles-exchange-cancel')));
+    await tester.pumpAndSettle();
+    // A blank onto the only laid tile, its letter dialog cancelled.
+    await _lay(tester, [(0, 7, 7)]);
+    await tester.pumpAndSettle();
+    expect(scale(), greaterThan(1.5));
+    await _lay(tester, [(6, 7, 7)]);
+    await _tap(tester, find.byKey(const Key('wordtiles-blank-cancel')));
+    await tester.pumpAndSettle();
+    expect(scale(), 1);
     // A zoom made by hand stays when the board is empty again.
     await _tap(tester, find.byKey(const Key('wordtiles-zoom')));
     await tester.pumpAndSettle();

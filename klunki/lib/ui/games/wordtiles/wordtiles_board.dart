@@ -640,6 +640,8 @@ class _WordTilesBoardState extends State<WordTilesBoard> with SingleTickerProvid
       if (!mounted || seen != _seen) return;
       if (picked == null) {
         setState(() => _selected = null);
+        // It may have replaced the only tile laid this turn.
+        _zoomOutIfEmpty();
         return;
       }
       shown = picked;
@@ -949,6 +951,7 @@ class _WordTilesBoardState extends State<WordTilesBoard> with SingleTickerProvid
       _swap.clear();
       _notice = null;
     });
+    _zoomOutIfEmpty();
   }
 
   void _confirmExchange() {
