@@ -27,6 +27,13 @@ short German summary ("Kurz") for the store notes and the testers.
   own آ. In Arabic and Persian a word across is read from right to left and the rack runs right to left; the
   start options say so. New rules version: older builds do not play Wortgewandt with this one over the
   network.
+- **Chess: a draw offer no longer blocks** (KLD-135): the player who offered may still make a move, and that
+  move takes the offer back. Before, the offerer had to wait for the answer and, with the clock, lost on time
+  when none came. New rules version: older builds do not play chess with this one over the network.
+
+### Playing together
+- **No reconnect spinner after the other player left** (KLD-135): when the room's starter has left the game,
+  putting the app in the background and back keeps the "left" message instead of trying to reconnect.
 
 ## [1.1.1] – 2026-11-15 (TestFlight)
 
