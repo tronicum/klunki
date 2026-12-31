@@ -29,8 +29,8 @@ Future<(KlunkiHost, KlunkiGuest)> _pair(GameConfig config, int Function() hostNo
 }
 
 void main() {
-  test('chess with a clock: rules version 4, the time control is config', () {
-    expect(fingerprintOf(_five)!.rules, 4);
+  test('chess with a clock (since rules version 4): the time control is config', () {
+    expect(fingerprintOf(_five)!.rules, 5);
     expect(fingerprintOf(_five), fingerprintOf(const GameConfig('chess')), reason: 'one game, the clock is config');
   });
 

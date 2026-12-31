@@ -669,7 +669,7 @@ void main() {
       expect(g.drawOfferBy, Player.b);
       expect(g.currentPlayer, Player.b, reason: 'an offer does not pass the turn');
       expect(g.playerOf(ChessGame.acceptDrawMove(Player.a)), Player.a);
-      expect(g.applyMove(mv('e7', 'e5')), isNull, reason: 'the offerer waits for the answer');
+      expect(g.legalMoves, isNotEmpty, reason: 'an offer never blocks the offerer (KLD-135)');
       final e = g.applyMove(ChessGame.acceptDrawMove(Player.a))!;
       expect(e.draw, isTrue);
       expect(e.payload, {'drawAccepted': 'a'});

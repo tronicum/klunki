@@ -210,9 +210,6 @@ void main() {
         findsOneWidget);
     expect(_text(tester, _hostKey, const Key('shell-hint')), 'Remis angeboten – Ben (Schwarz) entscheidet.');
     expect(tester.widget<IconButton>(_on(_hostKey, find.byKey(const Key('chess-offer-draw')))).onPressed, isNull);
-    // The host's pieces wait for the answer.
-    await _tap(tester, _sq(_hostKey, 'g1'));
-    expect(tester.widget<ChessSquareView>(_sq(_hostKey, 'g1')).selected, isFalse);
 
     await _tap(tester, _on(_guestKey, find.byKey(const Key('chess-draw-decline'))));
     await _until(tester, () => hc.moves.length == 4, 'the decline reaches the host');
@@ -241,6 +238,29 @@ void main() {
     }
     expect([for (final m in hc.moves) m.move['action']],
         ['move', 'move', 'offerDraw', 'declineDraw', 'move', 'offerDraw', 'acceptDraw']);
+  });
+
+  testWidgets('KLD-135: the offerer moves on instead of waiting; the move takes the offer back', (tester) async {
+    await _start(tester);
+    final hc = _controller(tester, _hostKey);
+    await _move(tester, _hostKey, 'e2', 'e4');
+    await _move(tester, _guestKey, 'e7', 'e5');
+    await _tap(tester, _on(_hostKey, find.byKey(const Key('chess-offer-draw'))));
+    await _settle(tester);
+    await _tap(tester, _on(_hostKey, find.byKey(const Key('chess-offer-confirm'))));
+    await _until(tester, () => _on(_guestKey, find.byKey(const Key('chess-draw-offer-dialog'))).evaluate().isNotEmpty,
+        'the offer reaches the guest');
+    await _settle(tester);
+    // The guest does not answer; the host's pieces stay movable.
+    await _move(tester, _hostKey, 'g1', 'f3');
+    await _settle(tester); // the guest's dialog fades out
+    expect(_on(_guestKey, find.byKey(const Key('chess-draw-offer-dialog'))), findsNothing);
+    for (final d in [_hostKey, _guestKey]) {
+      expect((_controller(tester, d).game as ChessGame).drawOfferBy, isNull, reason: '$d');
+    }
+    expect(hc.moves.last.event.payload['drawWithdrawn'], 'a');
+    await _move(tester, _guestKey, 'b8', 'c6');
+    expect([for (final m in hc.moves) m.move['action']], ['move', 'move', 'offerDraw', 'move', 'move']);
   });
 
   testWidgets('the guest promotes through the picker; the host resigns with its offer open', (tester) async {

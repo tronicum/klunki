@@ -172,7 +172,9 @@ class ChessAdapter extends LiveUiAdapter {
       await d.tapKey(tester, const Key('chess-draw-decline'));
       return ChessGame.declineDrawMove(me);
     }
-    // The own offer waits for its answer: the pieces wait too.
+    // The own offer waits for its answer. Since KLD-135 the offerer could also
+    // move on (taking the offer back); the adapter keeps waiting, so no move
+    // crosses an answer in flight.
     if (d.dialogOpen || !c.canAct || offerBy != null) return null;
     final me = g.currentPlayer;
     if (offerBy == null && g.canOfferDraw(me) && rng.nextDouble() < offerRate) {

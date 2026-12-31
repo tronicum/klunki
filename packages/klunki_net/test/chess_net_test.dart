@@ -83,8 +83,8 @@ void main() {
     final spec = specById('chess')!;
     expect(spec.hiddenInformation, isFalse);
     expect(spec.redaction, isNull);
-    expect(spec.rulesVersion, 4); // 4: the clock (KLD-126)
-    expect(fingerprintOf(_chess)!.rules, 4);
+    expect(spec.rulesVersion, 5); // 4: the clock (KLD-126); 5: a move takes a draw offer back (KLD-135)
+    expect(fingerprintOf(_chess)!.rules, 5);
     expect(fingerprintOf(_hostBlack), fingerprintOf(_chess), reason: 'the colours are config, not a game variant');
   });
 
@@ -158,8 +158,6 @@ void main() {
         await until(() => guest.moves.length == 3);
         expect((guest.game as ChessGame).drawOfferBy, Player.a);
         expect(guest.entries.last.player, Player.a);
-        expect(host.submitLocal({'action': 'move', 'from': 'g1', 'to': 'f3'}), 'illegal move',
-            reason: 'the offerer waits for the answer');
         expect(await guest.submit(ChessGame.acceptDrawMove(Player.a)), 'not your turn',
             reason: 'the guest cannot answer for the host');
         expect(await guest.submit(ChessGame.declineDrawMove(Player.b)), isNull);
@@ -186,6 +184,26 @@ void main() {
           {'action': 'acceptDraw', 'player': 'a'},
         ]);
         expect(await guest.submit(ChessGame.offerDrawMove(Player.b)), 'game is over');
+        await guest.close();
+        await host.close();
+        await cleanup();
+      });
+
+      test('KLD-135: the offerer moves on; the move takes the offer back, a late answer is refused', () async {
+        final (host, guest, cleanup) = await open();
+        await _play(host, guest, ['e4', 'e5']);
+        expect(host.submitLocal(ChessGame.offerDrawMove(Player.a)), isNull);
+        await until(() => guest.moves.length == 3);
+        expect((guest.game as ChessGame).drawOfferBy, Player.a);
+        // The guest does not answer; the host (to move, clock running) moves on.
+        expect(host.submitLocal({'action': 'move', 'from': 'g1', 'to': 'f3'}), isNull);
+        await until(() => guest.moves.length == 4);
+        expect((guest.game as ChessGame).drawOfferBy, isNull);
+        expect(await guest.submit(ChessGame.acceptDrawMove(Player.b)), 'illegal move',
+            reason: 'an answer after the move finds no offer');
+        await _play(host, guest, ['Nc6']);
+        _expectSame(host, guest);
+        expect(host.game.isOver, isFalse);
         await guest.close();
         await host.close();
         await cleanup();
@@ -236,8 +254,6 @@ void main() {
         expect(await guest.submit(ChessGame.offerDrawMove(Player.b)), isNull);
         await until(() => host.moves.length == 1);
         expect((host.game as ChessGame).drawOfferBy, Player.b);
-        expect(await guest.submit({'action': 'move', 'from': 'e2', 'to': 'e4'}), 'illegal move',
-            reason: 'the offerer waits for the answer');
         expect(host.submitLocal(ChessGame.declineDrawMove(Player.a)), isNull);
         await until(() => guest.moves.length == 2);
         await _play(host, guest, ['e4']);

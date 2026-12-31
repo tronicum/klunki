@@ -3615,7 +3615,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get rulesChessDraw =>
-      'Ahogado: quien tiene el turno no puede mover, pero no está en jaque.\nQuedan muy pocas piezas para dar jaque mate.\nLa misma posición aparece por 3.ª vez.\n75 jugadas de cada jugador sin capturas y sin mover ningún peón.\nTablas por acuerdo: quien tiene el turno puede ofrecer tablas. El rival acepta o rechaza.';
+      'Ahogado: quien tiene el turno no puede mover, pero no está en jaque.\nQuedan muy pocas piezas para dar jaque mate.\nLa misma posición aparece por 3.ª vez.\n75 jugadas de cada jugador sin capturas y sin mover ningún peón.\nTablas por acuerdo: quien tiene el turno puede ofrecer tablas. El rival acepta o rechaza. Quien ofrece puede jugar igualmente; entonces la oferta se retira.';
 
   @override
   String get rulesWordtilesWin => 'Quien tiene más puntos al final gana.';

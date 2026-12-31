@@ -334,10 +334,11 @@ final List<GameSpec> gameSpecs = [
   // `declineDraw`). Rules 3 (step 4a): the colours per player
   // (GameConfig.chessWhite, JSON `white`): B may play White and move first.
   // Rules 4 (KLD-126): the clock (GameConfig.chessClock, JSON `clock`; the
-  // `timeout` and pause moves).
+  // `timeout` and pause moves). Rules 5 (KLD-135): a board move of the
+  // offerer takes an open draw offer back (before, the offerer had to wait).
   // A flag fall is final for hot-seat "Zug zurücknehmen" (the time is up).
   GameSpec('chess', 'Schach', (c, _) => ChessGame(white: c.chessWhite, timeControl: c.chessClock),
-      rulesVersion: 4, undoBarrier: ChessGame.isTimeout),
+      rulesVersion: 5, undoBarrier: ChessGame.isTimeout),
   // KLD-094 step 1: engine only (challenge mode, German tiles, 2 players);
   // title "Wortgewandt" (chosen by the maintainer, 2026-11-01). Rules 2
   // (step 4): tile set and word list per game (GameConfig.tiles /

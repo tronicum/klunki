@@ -189,13 +189,16 @@ player (`playerOf` = the named player; the guest only for itself, else
 
 | move | allowed when | effect |
 |---|---|---|
-| `{"action":"offerDraw","player":p}` | `p` is to move, no offer is open and `p` has not offered in this position (a board move must come between two offers of one player) | the offer is open; the turn does not change, and `p` cannot make a board move until it is answered |
+| `{"action":"offerDraw","player":p}` | `p` is to move, no offer is open and `p` has not offered in this position (a board move must come between two offers of one player) | the offer is open; the turn does not change. `p` may still make a board move: that move takes the offer back (chess rules 5, KLD-135; its event payload carries `"drawWithdrawn": p`) |
 | `{"action":"acceptDraw","player":q}` | `q`'s opponent has an open offer | the game ends drawn, reason `chess.drawAgreed` |
 | `{"action":"declineDraw","player":q}` | `q`'s opponent has an open offer | the offer is gone, play goes on |
 
-Anything else is `"illegal move"`. Because the offerer waits, the answer
-is the only move that can follow an offer (besides a resign): no board move
-can cross an answer in flight and make it a stale index. The offer lives in the move log only, so a rejoining guest's
+Anything else is `"illegal move"`. An offer never blocks the offerer
+(before chess rules 5 the offerer had to wait for the answer and, with a
+clock, could lose on time when none came). The host's order decides a race:
+an answer that arrives after the offerer's board move finds no open offer
+and is `"illegal move"`; a board move after the answer is an ordinary move
+(or the game is already drawn). The offer lives in the move log only, so a rejoining guest's
 `welcome` replay restores it. No new message type and no protocol version
 bump: the moves arrived with chess rules version 2 (KLD-085 fingerprint),
 so a build with chess rules 1 is refused with `incompatible-rules` instead

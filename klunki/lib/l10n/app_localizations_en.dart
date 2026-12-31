@@ -3590,7 +3590,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rulesChessDraw =>
-      'Stalemate: the player whose turn it is cannot move but is not in check.\nThere are too few pieces left to give checkmate.\nThe same position comes up for the 3rd time.\n75 moves by each player without a capture or a pawn move.\nAgreed draw: the player whose turn it is can offer a draw. The other player accepts or declines.';
+      'Stalemate: the player whose turn it is cannot move but is not in check.\nThere are too few pieces left to give checkmate.\nThe same position comes up for the 3rd time.\n75 moves by each player without a capture or a pawn move.\nAgreed draw: the player whose turn it is can offer a draw. The other player accepts or declines. The player who offers may still make a move instead; then the offer is gone.';
 
   @override
   String get rulesWordtilesWin =>

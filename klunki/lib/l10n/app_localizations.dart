@@ -5639,10 +5639,10 @@ abstract class AppLocalizations {
   /// **'Unentschieden (Remis)'**
   String get rulesChessDrawTitle;
 
-  /// KLD-123: chess rules, kinds of draw (list, \n).
+  /// KLD-123: chess rules, kinds of draw (list, \n). KLD-135: the offerer may still move, which takes the offer back.
   ///
   /// In de, this message translates to:
-  /// **'Patt: Wer dran ist, kann nicht ziehen, steht aber nicht im Schach.\nEs sind zu wenig Figuren übrig, um mattzusetzen.\nDieselbe Stellung kommt zum 3. Mal.\n75 Züge von jedem ohne Schlagen und ohne Bauernzug.\nRemis vereinbart: Wer dran ist, kann Remis anbieten. Der andere nimmt an oder lehnt ab.'**
+  /// **'Patt: Wer dran ist, kann nicht ziehen, steht aber nicht im Schach.\nEs sind zu wenig Figuren übrig, um mattzusetzen.\nDieselbe Stellung kommt zum 3. Mal.\n75 Züge von jedem ohne Schlagen und ohne Bauernzug.\nRemis vereinbart: Wer dran ist, kann Remis anbieten. Der andere nimmt an oder lehnt ab. Wer anbietet, darf trotzdem weiterziehen. Dann gilt das Angebot nicht mehr.'**
   String get rulesChessDraw;
 
   /// KLD-123: word tile game rules, goal (after wordtilesHelpGoal).

@@ -115,7 +115,7 @@ void main() {
       expect(cfg.copyWith(seed: 3).chessClock, fifteenTen);
       expect(cfg == const GameConfig('chess'), isFalse);
       expect((createGame(cfg) as ChessGame).timeControl, fifteenTen);
-      expect(specById('chess')!.rulesVersion, 4);
+      expect(specById('chess')!.rulesVersion, 5, reason: 'rules 5: a move takes a draw offer back (KLD-135)');
     });
 
     test('timeout: only with a clock, only for the player to move; the other wins', () {
@@ -130,6 +130,24 @@ void main() {
       expect(g.result.params, {'player': 0});
       expect(g.applyMove(mv('e2', 'e4')), isNull);
       expect(g.history, isEmpty, reason: 'not a board move');
+    });
+
+    test('KLD-135: an unanswered draw offer never blocks the offerer: a move takes it back', () {
+      final g = clocked();
+      expect(g.applyMove(mv('e2', 'e4')), isNotNull);
+      expect(g.applyMove(ChessGame.offerDrawMove(Player.b)), isNotNull);
+      expect(g.drawOfferBy, Player.b);
+      // The other player ignores the offer; B's clock runs, B moves on.
+      final e = g.applyMove(mv('e7', 'e5'))!;
+      expect(e.payload['drawWithdrawn'], 'b');
+      expect(g.drawOfferBy, isNull);
+      expect(g.sanHistory, ['e4', 'e5']);
+      expect(g.applyMove(ChessGame.acceptDrawMove(Player.a)), isNull, reason: 'the offer is gone');
+      expect(g.isOver, isFalse);
+      // A move without an open offer carries no withdrawal.
+      expect(g.applyMove(mv('g1', 'f3'))!.payload.containsKey('drawWithdrawn'), isFalse);
+      // B may offer again in the new position.
+      expect(g.canOfferDraw(Player.b), isTrue);
     });
 
     test('timeout against a lone king is a draw (no mating material)', () {

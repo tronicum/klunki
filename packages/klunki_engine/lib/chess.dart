@@ -53,9 +53,14 @@ import 'game.dart';
 /// - `{'action': 'acceptDraw', 'player': q}`: the other player accepts the
 ///   open offer; the game ends drawn ([GameEndReason.chessDrawAgreed]);
 /// - `{'action': 'declineDraw', 'player': q}`: the other player declines it.
-/// While the offer is open the offerer cannot move: the next move is the
-/// answer (or a resign). So over the network nothing can cross the answer
-/// in flight, and nobody has to read an offer from a stale position. The draw
+/// An offer never blocks the offerer (KLD-135, rules version 5; before, the
+/// offerer had to wait for the answer and lost on time when it never came):
+/// while it is open the offerer may still make a board move, and that move
+/// takes the offer back, as in over-the-board chess. The move's payload then
+/// carries `'drawWithdrawn': 'a'|'b'` (the offerer). An answer that crosses
+/// such a move in flight finds no open offer and is refused, so the host's
+/// order decides: answer first (the move is then played on as usual, or the
+/// game is drawn) or move first (the answer is refused). The draw
 /// moves are not in [history] or [sanHistory] (they are not board moves),
 /// only in the transport's move log; [GameEvent.payload] is
 /// `{'drawOffer': 'a'|'b'}`, `{'drawAccepted': …}` or `{'drawDeclined': …}`
@@ -204,8 +209,8 @@ class ChessGame extends Game {
   List<String> get sanHistory => [for (final h in _history) h['san'] as String];
 
   /// Legal moves of the player to move as move maps; empty once the game is
-  /// over (also after a resignation). While a draw offer is open they are
-  /// listed but refused until the offer is answered ([drawOfferBy]).
+  /// over (also after a resignation). While a draw offer is open they stay
+  /// playable for the offerer; playing one takes the offer back ([drawOfferBy]).
   List<Map<String, dynamic>> get legalMoves => isOver ? const [] : [for (final m in _legal) _toMap(m)];
 
   /// [legalMoves] that start on [square].
@@ -390,10 +395,12 @@ class ChessGame extends Game {
     if (drawPlayerOf(move) != null || const {offerDraw, acceptDraw, declineDraw}.contains(move['action'])) {
       return _applyDraw(move);
     }
-    // An open offer waits for its answer: the offerer (to move) cannot move.
-    if (_drawOffer != null) return null;
     final m = _match(move);
     if (m == null) return null;
+    // A board move of the offerer (the player to move) takes an open offer
+    // back (KLD-135): an offer never blocks, so it cannot lose on time.
+    final withdrawn = _drawOffer;
+    _drawOffer = null;
 
     final from = _from(m), to = _to(m), promo = _promo(m), flags = _flags(m);
     final piece = _b[from].abs();
@@ -428,6 +435,7 @@ class ChessGame extends Game {
       'promotion': promo == 0 ? null : _letters[promo],
       'check': check,
       'mate': mate,
+      if (withdrawn != null) 'drawWithdrawn': withdrawn.name,
     };
     assert(_result.winner == null || _result.winner == mover);
     return GameEvent(winner: _result.winner, draw: _result.draw, payload: payload);

@@ -33,7 +33,7 @@ void main() {
     'schiffe': (2, 1, '372bb8310b020f23ee9328eb838c0a4c'),
     'gostrategy': (2, 1, 'd1b9bdcaf3d263cb700033edd0c0cf3e'),
     // Rules 4 (KLD-126): the clock (`clock` config, `timeout` and pause moves).
-    'chess': (4, 1, '5f2d81a850dc003d33424219c180126a'),
+    'chess': (5, 1, '5f2d81a850dc003d33424219c180126a'),
     // Rules 7 (KLD-132): more tile sets, per-set folding, right-to-left reading.
     'wordtiles': (7, 1, '0afd4aafecd500e40f76cab613a71cac'),
     'maumau': (2, 1, '70ca586971256574b6ae28af6fdb38b4'),

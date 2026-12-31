@@ -3620,7 +3620,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get rulesChessDraw =>
-      'Pat : qui doit jouer ne peut pas bouger, mais n’est pas en échec.\nIl reste trop peu de pièces pour faire échec et mat.\nLa même position revient pour la 3e fois.\n75 coups de chaque joueur sans prise ni coup de pion.\nNulle d’un commun accord : qui doit jouer peut proposer la nulle. L’autre accepte ou refuse.';
+      'Pat : qui doit jouer ne peut pas bouger, mais n’est pas en échec.\nIl reste trop peu de pièces pour faire échec et mat.\nLa même position revient pour la 3e fois.\n75 coups de chaque joueur sans prise ni coup de pion.\nNulle d’un commun accord : qui doit jouer peut proposer la nulle. L’autre accepte ou refuse. Qui propose peut quand même jouer un coup : la proposition est alors retirée.';
 
   @override
   String get rulesWordtilesWin => 'Qui a le plus de points à la fin gagne.';

@@ -3391,7 +3391,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get rulesChessDraw =>
-      '逼和：轮到的人不能走，但没有被将军。\n剩下的棋子太少，谁都不能将死对方。\n同一个局面第 3 次出现。\n双方各走 75 步，没有吃子，也没有走兵。\n提和：轮到的人可以提和。对方接受或拒绝。';
+      '逼和：轮到的人不能走，但没有被将军。\n剩下的棋子太少，谁都不能将死对方。\n同一个局面第 3 次出现。\n双方各走 75 步，没有吃子，也没有走兵。\n提和：轮到的人可以提和。对方接受或拒绝。提和的人也可以直接走棋，这样提和就取消了。';
 
   @override
   String get rulesWordtilesWin => '最后分数最多的人赢。';

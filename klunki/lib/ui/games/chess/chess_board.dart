@@ -489,10 +489,10 @@ class _ChessBoardState extends State<ChessBoard> with WidgetsBindingObserver {
   }
 
   /// Pieces move on the own turn, not while the promotion picker is up, a
-  /// draw offer waits for its answer (the offerer is the player to move) or
-  /// a move waits for "Ziehen".
-  bool get _canMove =>
-      controller.canAct && !_promoting && game.drawOfferBy == null && _pending == null && !_paused;
+  /// draw offer waits for an answer from this device or a move waits for
+  /// "Ziehen". The offerer's own open offer does not block (KLD-135): a move
+  /// takes it back, so an unanswered offer cannot lose on time.
+  bool get _canMove => controller.canAct && !_promoting && _offerTo == null && _pending == null && !_paused;
 
   List<Map<String, dynamic>> _movesFrom(String? sq) => sq == null || !_canMove ? const [] : game.legalMovesFrom(sq);
 
