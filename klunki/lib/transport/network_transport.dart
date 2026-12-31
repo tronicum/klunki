@@ -510,7 +510,13 @@ class NetworkTransport implements GameTransport, ClockedTransport {
       return;
     }
     final guest = _guest!;
-    if (!guest.connected || away >= pauseMakesStale) _startAutoReconnect(force: guest.connected);
+    if (guest.connected) {
+      if (away >= pauseMakesStale) _startAutoReconnect(force: true);
+    } else if (_shouldReconnect(_lastDisconnectReason ?? '')) {
+      // Not after the host left for good or the relay closed the room
+      // (KLD-135): the "left" banner stays, no reconnect spinner.
+      _startAutoReconnect();
+    }
   }
 
   /// Guest: (re)starts the automatic reconnect, or skips its current wait.

@@ -196,6 +196,23 @@ void main() {
     expect(guest.lastDisconnectReason, startsWith('peer left'));
   });
 
+  test('KLD-135: the host said goodbye, the guest resumes from the background: no reconnect', () async {
+    final guest = await _guest(proxy.port);
+    addTearDown(guest.close);
+    final states = _states(guest);
+    await host.close();
+    await _until(() => guest.connection.value == NetConnectionState.peerMissing);
+    expect(guest.lastDisconnectReason, startsWith('peer left'));
+    guest.appPaused();
+    guest.appResumed(); // a short pause
+    guest.appPaused();
+    await Future<void>.delayed(pauseMakesStale);
+    guest.appResumed(); // a long pause
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(states, [NetConnectionState.peerMissing], reason: 'the "left" banner stays, no reconnect spinner');
+    expect(guest.connection.value, NetConnectionState.peerMissing);
+  });
+
   group('through a relay', () {
     late RelayServer relay;
     Uri url() => Uri.parse('ws://127.0.0.1:${relay.port}/relay');
