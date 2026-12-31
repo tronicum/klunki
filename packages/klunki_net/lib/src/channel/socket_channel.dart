@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'channel.dart';
 
-/// NDJSON over a TCP [Socket]: one message per line.
+/// NDJSON over a TCP [Socket]: one message per line, at most
+/// [maxMessageBytes] bytes ([LineCap]).
 ///
 /// Closing is graceful: the queued lines are sent, then FIN, and the input
 /// is read (and dropped) until the peer closes too. Closing a socket with
@@ -32,7 +32,9 @@ class SocketChannel implements MessageChannel {
     _socket.done.catchError((_) {});
     // The channel owns the read subscription so it can keep draining after
     // the reader of [messages] cancelled and [close] was called.
-    _socket.cast<List<int>>().transform(utf8.decoder).transform(const LineSplitter()).listen(
+    // Lines are capped (KLD-136): a peer cannot make us buffer a line
+    // without end; the cap answers like any malformed input.
+    _socket.transform(const LineCap()).listen(
       (line) {
         if (_closed == null) _incoming.add(line);
       },

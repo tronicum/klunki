@@ -89,7 +89,10 @@ class _IoHostListener implements HostListener {
       return;
     }
     try {
-      final ws = await WebSocketTransformer.upgrade(request);
+      // KLD-136: a frame longer than a message may be is refused before
+      // dart:io buffers it (a message split into many frames is not; the
+      // relay meters those, see relay_limits.dart).
+      final ws = await WebSocketTransformer.upgrade(request, maxPayloadLength: maxMessageBytes);
       if (_channels.isClosed) {
         await ws.close(WebSocketStatus.goingAway);
         return;

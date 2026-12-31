@@ -37,6 +37,27 @@ export const relayResumeParam = 'resume';
 export const relayKeyParam = 'key';
 export const relayErrorHostAway = 'host-away';
 
+/**
+ * `relay.error {error: "join-limit"}` (KLD-136): this address named too many
+ * unknown room codes lately; its joins and resumes are refused for a while.
+ * The message starts with `no room with code`, so older clients read it as an
+ * unknown code.
+ */
+export const relayErrorJoinLimit = 'join-limit';
+
+/**
+ * The key the per-address limits count `ip` under (KLD-136), like the Dart
+ * relay's `addressKey`: IPv4 as it is, IPv6 by its /64 prefix.
+ */
+export function addressKey(ip) {
+  if (!ip.includes(':')) return ip;
+  const [head, tail = null] = ip.toLowerCase().split('::');
+  const left = head === '' ? [] : head.split(':');
+  const right = tail === null || tail === '' ? [] : tail.split(':');
+  const groups = tail === null ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
+
 /** WebSocket close codes the Dart relay uses (dart:io WebSocketStatus). */
 export const closeNormal = 1000;
 export const closeGoingAway = 1001;

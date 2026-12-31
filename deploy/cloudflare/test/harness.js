@@ -48,10 +48,10 @@ export class Client {
 }
 
 /** A Worker + namespace; `env` extras: CLUB_CODES, ALLOWED_ORIGINS, … */
-export function makeRelay(envExtras = {}, { strikes } = {}) {
+export function makeRelay(envExtras = {}, { strikes, joinStrikes } = {}) {
   const env = { ...envExtras };
   env.ROOMS = new FakeNamespace(RelayRoom, env);
-  const relay = createRelay({ strikes: strikes ?? new ClubStrikes() });
+  const relay = createRelay({ strikes: strikes ?? new ClubStrikes(), joinStrikes });
 
   async function request(query, headers = {}, path = '/relay') {
     const req = new Request(`https://relay.test${path}${query === null ? '' : `?${query}`}`, {

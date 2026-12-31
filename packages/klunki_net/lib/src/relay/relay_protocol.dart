@@ -60,6 +60,12 @@ const String relayKeyParam = 'key';
 /// connection dropped and it has not come back yet; try again in a moment.
 const String relayErrorHostAway = 'host-away';
 
+/// `relay.error {error: "join-limit"}` (KLD-136): this address named too
+/// many unknown room codes lately; every join and resume from it is refused
+/// for a few minutes. The `message` starts with `no room with code`, so
+/// clients without this code treat it as an unknown code.
+const String relayErrorJoinLimit = 'join-limit';
+
 /// The client-side text of a [relayErrorHostAway] refusal
 /// (`NetException("relay: the host is away")`), fixed whatever the relay's
 /// `message` says, so apps can recognise it and retry.

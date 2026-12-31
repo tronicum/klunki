@@ -25,7 +25,9 @@ class IoWebSocketChannel implements AbandonableChannel {
     _ws.listen(
       (frame) {
         if (_closed != null) return; // closing: drain
-        frame is String ? _incoming.add(frame) : _incoming.addError(const MalformedInput('binary frame'));
+        if (frame is! String) return _incoming.addError(const MalformedInput('binary frame'));
+        if (frame.length > maxMessageLength) return _incoming.addError(const MalformedInput('message too long'));
+        _incoming.add(frame);
       },
       onError: (Object e) {
         if (_closed == null) _incoming.addError(e);

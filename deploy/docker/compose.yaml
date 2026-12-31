@@ -14,10 +14,15 @@ services:
       dockerfile: deploy/docker/Dockerfile
     image: klunki-relay:local
     restart: unless-stopped
-    # Default command of the image: relay --port 4749 --codes /data/codes.txt
+    # KLD-136: the relay counts rooms and wrong codes per client address. Behind
+    # Caddy every connection comes from Caddy's container address (some private
+    # address of the compose network), so trust X-Forwarded-For from private
+    # addresses: only Caddy can reach the relay (expose, no ports), and Caddy
+    # sets the header to the real client address.
+    command: ["relay", "--port", "4749", "--codes", "/data/codes.txt",
+              "--trust-proxy", "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"]
     # To also serve a built PWA (klunki/build/web), add the /web volume below,
-    # proxy every path in the Caddyfile, and use:
-    # command: ["relay", "--port", "4749", "--codes", "/data/codes.txt", "--web", "/web"]
+    # proxy every path in the Caddyfile, and add "--web", "/web" to the command.
     volumes:
       # Mount the DIRECTORY, not the file: editors save by writing a new file
       # and renaming it, and a single-file bind mount would keep showing the

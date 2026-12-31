@@ -30,7 +30,8 @@ Found by a full-codebase review (2026-12-31).
 - The Cloudflare Worker (`deploy/cloudflare/`) handles each request separately, so a throw there fails only
   that request; not changed here.
 - Other relay hardening found by the same review (frame size checked only after buffering, no per-address
-  room limit, no join rate limit, no line cap for TCP hosts) is left for a later card.
+  room limit, no join rate limit, no line cap for TCP hosts) is left for a later card: picked up by KLD-136
+  (`docs/tasks/KLD-136-relay-resource-limits.md`).
 
 ## Definition of done
 `dart analyze --fatal-infos` and `dart test` in `packages/klunki_net` pass.

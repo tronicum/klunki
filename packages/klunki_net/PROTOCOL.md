@@ -30,6 +30,12 @@ framing differs. The host accepts both at the same time, on two ports.
 | WebSocket (`ws://host:port`, RFC 6455) | 4748 (`defaultWebSocketPort`) | **one JSON object per text frame**; a binary frame is a protocol error (`error "malformed input (binary frame)"`) | the browser PWA, `klunki join ws://…` |
 
 - Every message has `type` (string) and `v` (int, protocol version = `3`).
+- **Length (KLD-136):** a message is at most 256 Ki UTF-16 code units
+  (`maxMessageLength`, the relay's line limit). On TCP a line is cut after
+  768 KiB (`maxMessageBytes`, 3 bytes per code unit) without buffering more;
+  the host's WebSocket port refuses a longer frame by its header. Either is
+  `error "malformed input (line too long)"` / `(message too long)`. No
+  protocol message comes near it, so builds before KLD-136 are unaffected.
 - Anything else (invalid UTF-8, not JSON, not an object, no `type`, `v != 3`,
   an unknown or unexpected `type`, wrongly typed fields) is a protocol error:
   the receiver sends `error` and closes the connection.
@@ -754,7 +760,7 @@ relay and a client, never forwarded.
 | `relay.peer` | relay → host | – | a guest joined; its game messages follow |
 | `relay.left` | relay → host | `reason` | the guest's connection ended; the room stays open, a guest may join again with the same code (reconnect with the token, as usual) |
 | `relay.closed` | relay → host, guest | `reason` | the room is gone (`host left`, `room expired (idle)`, `host broke the relay rules`, `relay shutting down`), or (to an old host connection only) `replaced by a new host connection`; the relay closes the connection right after |
-| `relay.error` | relay → anyone | `message`, optional `error` | refused or rule broken: `no room with code …`, `room … is full`, `the host of room … is away, try again in a moment` (`error: "host-away"`, KLD-120), `too many rooms, try again later`, `bad request: …`, `line too long (max N characters)`, `binary frames are not relayed`, `relay control messages are not allowed from a guest`; the relay closes that connection right after |
+| `relay.error` | relay → anyone | `message`, optional `error` | refused or rule broken: `no room with code …`, `room … is full`, `the host of room … is away, try again in a moment` (`error: "host-away"`, KLD-120), `no room with code …: too many unknown room codes from this address, …` (`error: "join-limit"`, KLD-136), `too many rooms, try again later`, `too many rooms from this address, try again later` (KLD-136), `bad request: …`, `line too long (max N characters)`, `binary frames are not relayed`, `relay control messages are not allowed from a guest`; the relay closes that connection right after |
 | `relay.kick` | host → relay | – | drop the current guest (the host session closed it, e.g. after `error "session full"`); lines sent before it are delivered first; no `relay.left` follows |
 
 **Rules.**
@@ -791,6 +797,36 @@ relay and a client, never forwarded.
 - **Limits:** frames up to 256 Ki characters (`maxLineLength`); at most 500
   open rooms (`maxRooms`); text frames only. A guest breaking a rule loses
   its own connection; a host breaking one closes the room.
+- **Resource limits (KLD-136).** Against one client using up the relay:
+  - *Bytes on the wire:* a frame longer than a line may be in UTF-8 (3 bytes
+    per character, for a table host's wrapped line `3 · (2 · maxLineLength +
+    1024)`) is refused as soon as its header is read; a message split into
+    many frames is cut once its connection sent that much plus 64 KiB without
+    finishing a message (the relay meters the socket below dart:io, which
+    would otherwise collect the fragments without bound). Breaking it counts
+    as `line too long`; the connection is cut without waiting for the
+    `relay.error` to arrive.
+  - *Rooms per address:* at most 20 open rooms opened from one address
+    (`maxRoomsPerAddress`, `--max-rooms-per-address N`, 0 = no limit); more
+    get `relay.error "too many rooms from this address, try again later"`.
+  - *Unknown room codes per address:* after 20 joins or resumes within 10
+    minutes that named no open room (`joinStrikes`, a `ClubStrikes`), every
+    join and resume from that address is refused, also with a valid code,
+    until the window has passed: `relay.error {error: "join-limit", message:
+    "no room with code CODE: too many unknown room codes from this address,
+    try again in a few minutes"}`. The message starts like the unknown-code
+    answer, so clients that do not know `join-limit` (every build so far)
+    show their "no such room" text; the wire format is unchanged and
+    `protocolVersion` stays. Even with 500 rooms open, a hit takes about
+    57 000 guesses (`31^5 / 500`), at 20 per 10 minutes about 20 days per
+    address.
+  - *Address:* an IPv4 address as it is, an IPv6 address by its /64 prefix
+    (one subscriber's block). By default the address of the connection; the
+    `X-Forwarded-For` header is ignored unless the connection comes from a
+    proxy listed with `--trust-proxy ADDR[/BITS],…` (`TrustedProxies`): then
+    the right-most forwarded address that is not itself a trusted proxy
+    counts. Without it, every client behind a reverse proxy shares the
+    proxy's count (and its club-code strikes).
 - The relay keeps no logs, names or addresses beyond the open connections.
   (`klunki relay --log-rooms` is an operator's opt-in for a diagnosis: one line
   per room event with the time, room code and close codes; no names or
@@ -896,8 +932,9 @@ open and ignores a club code.
   room), but a reconnect after the revocation is refused. A file that cannot
   be read refuses everyone (fail closed) until it is readable again.
 - **Rate limit:** per remote address as the relay sees it. Behind a reverse
-  proxy every client has the proxy's address, so the limit is shared; with
-  ~40-bit codes it is a brake, not the protection.
+  proxy every client has the proxy's address, so the limit is shared unless
+  the relay trusts the proxy (`--trust-proxy`, KLD-136, see "Resource
+  limits"); with ~40-bit codes it is a brake, not the protection.
 - **`protocolVersion` stays 3:** the game protocol
   does not change, and the relay handshake only gains an optional query
   parameter. Old clients against an open relay work as before; old clients

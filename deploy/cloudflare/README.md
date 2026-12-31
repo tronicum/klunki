@@ -126,6 +126,8 @@ worth it for a friend club, so it is not done.
 | club codes | file, re-read on every connection | secret `CLUB_CODES`; changing it restarts the Worker (open rooms are disconnected) |
 | wrong-code limit (10 per address per 10 min) | per relay process; behind a proxy shared by everyone | per Cloudflare isolate (best effort: an address can hit several isolates); uses the real client address (`CF-Connecting-IP`) |
 | at most 500 rooms | yes | no global count (each room is its own object); the plan's request and duration limits are the brake |
+| unknown room codes (20 per address per 10 min, then `join-limit`, KLD-136) | per relay process; behind a proxy per forwarded address with `--trust-proxy` | per Cloudflare isolate, like the wrong-code limit; IPv6 counted by /64 |
+| rooms per address (20, KLD-136) | yes (`--max-rooms-per-address`) | no: it would need one global counter object; the plan's limits are the brake |
 | Origin allow-list | no | optional `ALLOWED_ORIGINS` |
 | relay stops / restarts | `relay.closed "relay shutting down"` | connections just drop (deploys, secret changes, Cloudflare maintenance) |
 | serving the PWA (`--web`) | yes | no (host the PWA elsewhere, e.g. GitHub Pages) |

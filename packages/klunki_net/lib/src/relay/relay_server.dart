@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import '../channel/channel.dart' show maxMessageLength;
 import 'club_codes.dart';
+import 'relay_limits.dart';
 import 'relay_protocol.dart';
 
 /// The Klunki relay (`klunki relay`): rooms with short codes that join one
@@ -38,8 +40,14 @@ import 'relay_protocol.dart';
 /// - With [clubCodes] (KLD-112, `--codes FILE`) the relay is gated: every
 ///   WebSocket must carry a current club code (`&club=CODE`), checked before
 ///   anything else, so a refused client learns nothing about rooms.
+/// - Limits against one client using up the relay (KLD-136): bytes per
+///   message on the socket ([maxLineLength]), open rooms per address
+///   ([maxRoomsPerAddress]) and unknown room codes per address
+///   ([joinStrikes]). Addresses come from the connection, or from
+///   `X-Forwarded-For` when the connection is from one of [trustedProxies].
 class RelayServer {
   final HttpServer _http;
+  final MeteredServerSocket _socket;
 
   /// Directory the PWA is served from, or null (then only `/relay`).
   final Directory? webRoot;
@@ -53,6 +61,20 @@ class RelayServer {
 
   /// Most rooms open at once; further `create`s get `relay.error`.
   final int maxRooms;
+
+  /// Most rooms open at once that were opened from one address (KLD-136,
+  /// see [addressKey]); 0: no limit.
+  final int maxRoomsPerAddress;
+
+  /// Unknown room codes per address (KLD-136): after [ClubStrikes.limit]
+  /// joins (or host resumes) that named no open room within its window,
+  /// that address gets `relay.error {error: "join-limit"}` for every join
+  /// and resume, also with a valid code, until the window has passed.
+  final ClubStrikes joinStrikes;
+
+  /// Reverse proxies whose `X-Forwarded-For` names the client (KLD-136);
+  /// null: the connection's address counts, the header is ignored.
+  final TrustedProxies? trustedProxies;
 
   /// How long a room waits for a host whose connection dropped (KLD-120);
   /// zero closes the room at once, like before.
@@ -73,8 +95,12 @@ class RelayServer {
   late final Timer _sweeper;
   bool _closed = false;
 
-  RelayServer._(this._http, this.webRoot, this._webRootPath, this.idleTimeout, this.maxLineLength, this.maxRooms,
-      this._pingInterval, this._random, this.clubCodes, this._strikes, this.hostGrace, this.log) {
+  /// What the meter on each WebSocket connection allows ([ByteMeter]).
+  final Expando<ByteMeter> _meters = Expando();
+
+  RelayServer._(this._http, this._socket, this.webRoot, this._webRootPath, this.idleTimeout, this.maxLineLength,
+      this.maxRooms, this.maxRoomsPerAddress, this.joinStrikes, this.trustedProxies, this._pingInterval, this._random,
+      this.clubCodes, this._strikes, this.hostGrace, this.log) {
     var shortest = idleTimeout;
     if (hostGrace > Duration.zero && hostGrace < shortest) shortest = hostGrace;
     final period = Duration(microseconds: (shortest.inMicroseconds ~/ 4).clamp(10000, 30000000));
@@ -93,14 +119,19 @@ class RelayServer {
   /// [clubCodes]: require a club code (KLD-112); [clubStrikes] limits wrong
   /// codes per address (default: 10 per 10 minutes). [hostGrace]: how long
   /// a room waits for its host after the host's connection dropped (KLD-120).
-  /// [log]: see [RelayServer.log].
+  /// [log]: see [RelayServer.log]. [maxRoomsPerAddress], [joinStrikes]
+  /// (default: 20 unknown codes per 10 minutes) and [trustedProxies]: the
+  /// per-address limits of KLD-136.
   static Future<RelayServer> start({
     int port = defaultRelayPort,
     Object? address,
     Directory? webRoot,
     Duration idleTimeout = const Duration(minutes: 10),
-    int maxLineLength = 256 * 1024,
+    int maxLineLength = maxMessageLength,
     int maxRooms = 500,
+    int maxRoomsPerAddress = 20,
+    ClubStrikes? joinStrikes,
+    TrustedProxies? trustedProxies,
     Duration? pingInterval = const Duration(seconds: 20),
     Random? random,
     ClubCodes? clubCodes,
@@ -116,10 +147,26 @@ class RelayServer {
         rootPath = rootPath.substring(0, rootPath.length - 1);
       }
     }
-    final http = await _bind(address, port);
+    final socket = MeteredServerSocket(await _bind(address, port));
+    final http = HttpServer.listenOn(socket);
     http.autoCompress = false;
-    return RelayServer._(http, webRoot, rootPath, idleTimeout, maxLineLength, maxRooms, pingInterval,
-        random ?? Random.secure(), clubCodes, clubStrikes ?? ClubStrikes(), hostGrace, log);
+    return RelayServer._(
+        http,
+        socket,
+        webRoot,
+        rootPath,
+        idleTimeout,
+        maxLineLength,
+        maxRooms,
+        maxRoomsPerAddress,
+        joinStrikes ?? ClubStrikes(limit: 20),
+        trustedProxies == null || trustedProxies.isEmpty ? null : trustedProxies,
+        pingInterval,
+        random ?? Random.secure(),
+        clubCodes,
+        clubStrikes ?? ClubStrikes(),
+        hostGrace,
+        log);
   }
 
   int get port => _http.port;
@@ -136,7 +183,33 @@ class RelayServer {
       room.shutDown('relay shutting down');
     }
     await _http.close(force: true);
+    await _socket.close();
   }
+
+  /// Longest frame dart:io accepts, in bytes: a line of the longest kind
+  /// (a table host's wrapped line) in UTF-8, 3 bytes per code unit at most.
+  /// A longer frame fails as soon as its header is read (KLD-136).
+  int get _maxFrameBytes => 3 * (2 * maxLineLength + 1024);
+
+  /// Most bytes a WebSocket connection may send between two messages: one
+  /// longest frame plus room for frame headers and pongs. A message split
+  /// into many frames is cut here, before dart:io buffers it.
+  int get _maxPendingBytes => _maxFrameBytes + 64 * 1024;
+
+  /// The address [request]'s client counts as for the per-address limits.
+  String _clientKey(HttpRequest request) {
+    final peer = request.connectionInfo?.remoteAddress;
+    if (peer == null) return '?';
+    final proxies = trustedProxies;
+    return addressKey(proxies == null ? peer : proxies.clientOf(peer, request.headers['x-forwarded-for']));
+  }
+
+  /// A complete message arrived on [ws]: its meter starts again.
+  void _delivered(WebSocket ws) => _meters[ws]?.delivered();
+
+  /// What happens when [ws] sends more than [_maxPendingBytes] without
+  /// finishing a message (before its socket is cut).
+  void _onOverflow(WebSocket ws, void Function() action) => _meters[ws]?.onOver = action;
 
   // ------------------------------------------------------------------ HTTP
 
@@ -181,47 +254,60 @@ class RelayServer {
     }
     // Parsed before the upgrade: a malformed query is a plain 400.
     final query = request.uri.queryParameters;
+    final client = _clientKey(request);
+    final meter = _socket.meterOf(request.connectionInfo);
     final WebSocket ws;
     try {
-      ws = await WebSocketTransformer.upgrade(request);
+      ws = await WebSocketTransformer.upgrade(request, maxPayloadLength: _maxFrameBytes);
     } catch (_) {
       return; // a broken upgrade request: dart:io already answered it
+    }
+    if (meter != null) {
+      meter.limit = _maxPendingBytes;
+      _meters[ws] = meter;
     }
     ws.pingInterval = _pingInterval;
     if (_closed) return _refuse(ws, 'relay shutting down');
     if (clubCodes != null) {
-      if (!await _clubAdmits(ws, request, query[relayClubParam])) return;
+      if (!await _clubAdmits(ws, client, query[relayClubParam])) return;
       if (_closed) return _refuse(ws, 'relay shutting down');
     }
-    if (query.containsKey('create')) return _create(ws, query[relayGuestsParam]);
+    if (query.containsKey('create')) return _create(ws, client, query[relayGuestsParam]);
     final join = query['join'];
-    if (join != null) return _join(ws, join);
+    if (join != null) return _join(ws, client, join);
     final resume = query[relayResumeParam];
-    if (resume != null) return _resume(ws, resume, query[relayKeyParam] ?? '');
+    if (resume != null) return _resume(ws, client, resume, query[relayKeyParam] ?? '');
     _refuse(ws, 'bad request: use ?create or ?join=CODE');
   }
 
   /// [guests]: the `guests` parameter of a table room (KLD-088), 1–3.
-  void _create(WebSocket ws, String? guests) {
+  void _create(WebSocket ws, String client, String? guests) {
     final capacity = guests == null ? 1 : int.tryParse(guests);
     if (capacity == null || capacity < 1 || capacity > relayMaxGuests) {
       return _refuse(ws, 'bad request: guests must be 1 to $relayMaxGuests');
     }
     if (_rooms.length >= maxRooms) return _refuse(ws, 'too many rooms, try again later');
+    if (maxRoomsPerAddress > 0 && _rooms.values.where((r) => r.owner == client).length >= maxRoomsPerAddress) {
+      return _refuse(ws, 'too many rooms from this address, try again later');
+    }
     String code;
     do {
       code = newRoomCode(_random);
     } while (_rooms.containsKey(code));
-    final room = _rooms[code] = _Room(this, code, _newKey(), capacity);
+    final room = _rooms[code] = _Room(this, code, _newKey(), capacity, client);
     room.attachHost(ws);
   }
 
   String _newKey() => List.generate(16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
 
-  void _join(WebSocket ws, String raw) {
+  void _join(WebSocket ws, String client, String raw) {
     final code = normalizeRoomCode(raw);
+    if (_joinBlocked(ws, client, code ?? raw)) return;
     final room = code == null ? null : _rooms[code];
-    if (room == null) return _refuse(ws, 'no room with code ${code ?? raw.trim().toUpperCase()}');
+    if (room == null) {
+      joinStrikes.strike(client);
+      return _refuse(ws, 'no room with code ${code ?? raw.trim().toUpperCase()}');
+    }
     if (room.host == null) {
       return _refuse(ws, 'the host of room $code is away, try again in a moment', error: relayErrorHostAway);
     }
@@ -231,13 +317,26 @@ class RelayServer {
 
   /// KLD-120: a host comes back to its room. A wrong key gets the same
   /// answer as an unknown code.
-  void _resume(WebSocket ws, String raw, String key) {
+  void _resume(WebSocket ws, String client, String raw, String key) {
     final code = normalizeRoomCode(raw);
+    if (_joinBlocked(ws, client, code ?? raw)) return;
     final room = code == null ? null : _rooms[code];
     if (room == null || !_sameKey(key, room.key)) {
+      joinStrikes.strike(client);
       return _refuse(ws, 'no room with code ${code ?? raw.trim().toUpperCase()}');
     }
     room.attachHost(ws);
+  }
+
+  /// KLD-136: whether [client] named too many unknown rooms lately; then
+  /// [ws] is refused, whatever the code. The message starts like the
+  /// unknown-code answer, so clients that do not know `join-limit` show
+  /// their "no such room" text.
+  bool _joinBlocked(WebSocket ws, String client, String code) {
+    if (!joinStrikes.blocked(client)) return false;
+    _refuse(ws, 'no room with code ${code.trim().toUpperCase()}: too many unknown room codes from this address, '
+        'try again in a few minutes', error: relayErrorJoinLimit);
+    return true;
   }
 
   static bool _sameKey(String a, String b) {
@@ -258,12 +357,11 @@ class RelayServer {
   /// KLD-112: whether [raw] is a current club code; refuses [ws] if not.
   /// Missing, unknown, revoked and rate-limited codes are refused the same
   /// way for create and join, before any room is looked at.
-  Future<bool> _clubAdmits(WebSocket ws, HttpRequest request, String? raw) async {
+  Future<bool> _clubAdmits(WebSocket ws, String address, String? raw) async {
     if (raw == null || raw.trim().isEmpty) {
       _refuse(ws, relayClubMissingText, error: relayErrorClubMissing);
       return false;
     }
-    final address = request.connectionInfo?.remoteAddress.address ?? '?';
     if (_strikes.blocked(address)) {
       _refuse(ws, 'too many wrong club codes, try again later', error: relayErrorClubWrong);
       return false;
@@ -278,6 +376,7 @@ class RelayServer {
 
   void _sweep() {
     _strikes.prune();
+    joinStrikes.prune();
     for (final room in _rooms.values.toList()) {
       if (room.idle.elapsed > idleTimeout) {
         room.shutDown('room expired (idle)');
@@ -393,7 +492,11 @@ class _Room {
   Stopwatch? away;
   bool _closed = false;
 
-  _Room(this.server, this.code, this.key, this.capacity);
+  /// The address the room was opened from ([addressKey]), for
+  /// [RelayServer.maxRoomsPerAddress]. Never logged.
+  final String owner;
+
+  _Room(this.server, this.code, this.key, this.capacity, this.owner);
 
   bool get table => capacity > 1;
   bool get full => guests.length >= capacity;
@@ -423,8 +526,12 @@ class _Room {
     _dropGuests();
     ws.done.catchError((_) {});
     RelayServer._send(ws, relayControl(relayRoom, {'code': code, 'key': key, if (table) relayGuestsParam: capacity}));
+    server._onOverflow(ws, () => _violation(ws, _tooLong));
     ws.listen((frame) => _fromHost(ws, frame),
-        onDone: () => _hostGone(ws), onError: (_) => _hostGone(ws, failed: true));
+        onDone: () => _hostGone(ws),
+        // A frame over dart:io's limit (or a broken frame) is the host's
+        // fault: like a too long line, it closes the room (KLD-136).
+        onError: (Object e) => e is WebSocketException ? _violation(ws, _tooLong) : _hostGone(ws, failed: true));
   }
 
   void attachGuest(WebSocket ws) {
@@ -434,6 +541,7 @@ class _Room {
     ws.done.catchError((_) {});
     idle.reset();
     RelayServer._send(host!, table ? relayControl(relayPeer, {relayPeerField: peer}) : relayControl(relayPeer));
+    server._onOverflow(ws, () => _violation(ws, _tooLong));
     ws.listen((frame) => _fromGuest(ws, peer, frame),
         onDone: () => _guestGone(ws, peer, 'guest disconnected'),
         onError: (_) => _guestGone(ws, peer, 'guest connection failed'));
@@ -465,13 +573,16 @@ class _Room {
       return null;
     }
     if (frame.length > (limit ?? server.maxLineLength)) {
-      _violation(from, 'line too long (max ${server.maxLineLength} characters)');
+      _violation(from, _tooLong);
       return null;
     }
     return frame;
   }
 
+  String get _tooLong => 'line too long (max ${server.maxLineLength} characters)';
+
   void _fromHost(WebSocket ws, Object? frame) {
+    server._delivered(ws);
     if (_closed || !identical(ws, host)) return;
     // A table room's lines are wrapped: room for the escaping of `line`.
     final line = _check(ws, frame, limit: table ? 2 * server.maxLineLength + 1024 : null);
@@ -492,7 +603,7 @@ class _Room {
       case relayTo when table && peer is int:
         final inner = control['line'];
         if (inner is! String || inner.length > server.maxLineLength) {
-          return _violation(ws, 'line too long (max ${server.maxLineLength} characters)');
+          return _violation(ws, _tooLong);
         }
         final g = guests[peer];
         if (g != null) RelayServer._send(g, inner);
@@ -502,6 +613,7 @@ class _Room {
   }
 
   void _fromGuest(WebSocket ws, int peer, Object? frame) {
+    server._delivered(ws);
     if (_closed || !identical(ws, guests[peer])) return;
     final line = _check(ws, frame);
     if (line == null) return;
@@ -602,12 +714,13 @@ String mimeTypeFor(String fileName) {
 
 /// Binds [address], or by default every interface dual-stack (IPv6 `::`
 /// with `v6Only: false`, which accepts IPv4 too); IPv4 `0.0.0.0` where
-/// IPv6 is not available.
-Future<HttpServer> _bind(Object? address, int port) async {
-  if (address != null) return HttpServer.bind(address, port);
+/// IPv6 is not available. (The socket the HTTP server listens on, so the
+/// relay can meter its connections, KLD-136.)
+Future<ServerSocket> _bind(Object? address, int port) async {
+  if (address != null) return ServerSocket.bind(address, port);
   try {
-    return await HttpServer.bind(InternetAddress.anyIPv6, port, v6Only: false);
+    return await ServerSocket.bind(InternetAddress.anyIPv6, port, v6Only: false);
   } on SocketException {
-    return HttpServer.bind(InternetAddress.anyIPv4, port);
+    return ServerSocket.bind(InternetAddress.anyIPv4, port);
   }
 }

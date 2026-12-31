@@ -125,7 +125,10 @@ class ClubCode {
 /// Counts wrong club codes per remote address (KLD-112): after [limit]
 /// wrong codes within [window], that address is refused (as a wrong code)
 /// until the window has passed. Behind a reverse proxy every client has the
-/// proxy's address, so the limit is shared (see PROTOCOL.md).
+/// proxy's address, so the limit is shared unless the relay trusts the
+/// proxy's `X-Forwarded-For` (`--trust-proxy`, KLD-136; see PROTOCOL.md).
+/// The relay counts unknown room codes the same way
+/// ([RelayServer.joinStrikes], KLD-136).
 class ClubStrikes {
   final int limit;
   final Duration window;

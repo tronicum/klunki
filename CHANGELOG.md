@@ -32,6 +32,11 @@ short German summary ("Kurz") for the store notes and the testers.
 - **The relay no longer stops on a malformed request** (KLD-133): one bad web address (a broken `%` code)
   sent to the relay used to end it, closing every room. It now answers that request with an error and
   keeps running.
+- **The relay guards against greedy clients** (KLD-136): a message split into many small pieces can no longer
+  fill its memory, one address may keep at most 20 rooms open, and an address that tries 20 wrong room codes
+  within 10 minutes has to wait a few minutes before joining again. Behind a reverse proxy the relay counts the
+  real player address only when told to trust the proxy (`--trust-proxy`). Direct games over TCP refuse a line
+  longer than 768 KiB.
 
 ## [1.1.1] – 2026-11-15 (TestFlight)
 

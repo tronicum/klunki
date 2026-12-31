@@ -22,6 +22,8 @@ export 'src/relay/relay_protocol.dart'
         newClubCode,
         relayClubMissingText,
         relayClubWrongText,
-        relayHostAwayText;
+        relayHostAwayText,
+        relayErrorJoinLimit;
 export 'src/relay/club_codes.dart' show ClubCodes, ClubCode, ClubStrikes;
+export 'src/relay/relay_limits.dart' show TrustedProxies, addressKey;
 export 'src/relay/relay_server.dart' show RelayServer, mimeTypeFor;

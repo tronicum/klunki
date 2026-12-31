@@ -10,6 +10,7 @@ import '../events.dart';
 import '../guest.dart';
 import '../host.dart';
 import '../relay/club_codes.dart';
+import '../relay/relay_limits.dart';
 import '../relay/relay_protocol.dart';
 import '../relay/relay_server.dart';
 import 'open_urls.dart';
@@ -35,6 +36,7 @@ Usage:
 
 Through a relay (browser vs browser, or terminals that cannot reach each other):
   dart run packages/klunki_net/bin/klunki.dart relay [--port N] [--web DIR] [--codes FILE] [--host-grace SECONDS] [--log-rooms]
+      [--max-rooms-per-address N] [--trust-proxy ADDR[/BITS],...]
   dart run packages/klunki_net/bin/klunki.dart host <game> --relay ws://<relay>[:port] [--club CODE] [--seed S] [--deck D] [--color C] [--name NAME]
   dart run packages/klunki_net/bin/klunki.dart join --relay ws://<relay>[:port] --room CODE [--club CODE] [--name NAME]
   dart run packages/klunki_net/bin/klunki.dart relay-code new [--label TEXT]
@@ -60,6 +62,10 @@ a host whose connection dropped, e.g. a locked phone (default 300; 0 = off).
 relay --log-rooms: one line per room event with the time and the room code
 (opened, guest joined/gone, host away/back, closed, close codes; no names or
 addresses), to see what happened to a game. Off by default: no logs.
+relay --max-rooms-per-address N: most rooms open at once from one address
+(default 20; 0 = no limit). relay --trust-proxy LIST: comma-separated
+addresses or CIDR blocks of your reverse proxy; only from these the relay
+believes X-Forwarded-For (the client's address for the per-address limits).
 In the game: type a move on your turn; "board", "moves", "resign", "help", "quit".''';
 
 /// Runs the `klunki` network CLI. Returns the exit code.
@@ -355,7 +361,13 @@ class _RelayArgs {
 
   /// `--log-rooms`: log room events (off by default, the relay logs nothing).
   final bool logRooms;
-  _RelayArgs(this.port, this.web, this.codes, this.hostGrace, this.logRooms);
+
+  /// `--max-rooms-per-address N` (KLD-136); 0: no limit.
+  final int maxRoomsPerAddress;
+
+  /// `--trust-proxy LIST` (KLD-136), or null.
+  final TrustedProxies? trustProxy;
+  _RelayArgs(this.port, this.web, this.codes, this.hostGrace, this.logRooms, this.maxRoomsPerAddress, this.trustProxy);
 }
 
 _RelayArgs? _parseRelay(List<String> args) {
@@ -363,15 +375,29 @@ _RelayArgs? _parseRelay(List<String> args) {
   String? web, codes;
   var hostGrace = const Duration(minutes: 5);
   var logRooms = false;
+  var maxRoomsPerAddress = 20;
+  TrustedProxies? trustProxy;
   for (var i = 1; i < args.length; i++) {
     final a = args[i];
     if (a == '--log-rooms') {
       logRooms = true;
       continue;
     }
-    if (!const {'--port', '--web', '--codes', '--host-grace'}.contains(a) || i + 1 >= args.length) return null;
+    const valued = {'--port', '--web', '--codes', '--host-grace', '--max-rooms-per-address', '--trust-proxy'};
+    if (!valued.contains(a) || i + 1 >= args.length) return null;
     final v = args[++i];
-    if (a == '--host-grace') {
+    if (a == '--max-rooms-per-address') {
+      final n = int.tryParse(v);
+      if (n == null || n < 0) return null;
+      maxRoomsPerAddress = n;
+    } else if (a == '--trust-proxy') {
+      try {
+        trustProxy = TrustedProxies.parse(v.split(','));
+      } on FormatException {
+        return null;
+      }
+      if (trustProxy.isEmpty) return null;
+    } else if (a == '--host-grace') {
       final seconds = int.tryParse(v);
       if (seconds == null || seconds < 0) return null;
       hostGrace = Duration(seconds: seconds);
@@ -385,7 +411,7 @@ _RelayArgs? _parseRelay(List<String> args) {
       web = v;
     }
   }
-  return _RelayArgs(port, web, codes, hostGrace, logRooms);
+  return _RelayArgs(port, web, codes, hostGrace, logRooms, maxRoomsPerAddress, trustProxy);
 }
 
 String _clock(DateTime t) => [t.hour, t.minute, t.second].map((n) => '$n'.padLeft(2, '0')).join(':');
@@ -419,6 +445,8 @@ Future<int> _runRelay(_RelayArgs args, StringSink out, Object? bindAddress, Futu
         webRoot: web,
         clubCodes: clubCodes,
         hostGrace: args.hostGrace,
+        maxRoomsPerAddress: args.maxRoomsPerAddress,
+        trustedProxies: args.trustProxy,
         log: args.logRooms ? (line) => out.writeln('${_clock(DateTime.now())} $line') : null);
   } on SocketException catch (e) {
     out.writeln('Cannot listen on port ${args.port}: ${e.message}');
@@ -431,6 +459,12 @@ Future<int> _runRelay(_RelayArgs args, StringSink out, Object? bindAddress, Futu
   out.writeln(args.hostGrace > Duration.zero
       ? 'Host grace: a room waits ${args.hostGrace.inSeconds} s for a host whose connection dropped (KLD-120).'
       : 'Host grace: off (--host-grace 0), a dropped host closes its room.');
+  out.writeln(args.maxRoomsPerAddress > 0
+      ? 'Limits: ${args.maxRoomsPerAddress} open rooms per address, 20 unknown room codes per address in 10 minutes.'
+      : 'Limits: no limit on rooms per address (--max-rooms-per-address 0), 20 unknown room codes per address in 10 minutes.');
+  if (args.trustProxy != null) {
+    out.writeln('Trusting X-Forwarded-For from --trust-proxy; clients count by the forwarded address.');
+  }
   if (args.logRooms) out.writeln('Logging room events (--log-rooms): time, room code, what happened.');
   if (clubCodes != null) {
     out.writeln('Club codes required (${args.codes}); edits apply to the next connection.');

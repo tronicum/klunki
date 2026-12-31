@@ -7,7 +7,7 @@ import { afterEach, describe, test } from 'node:test';
 
 import { flush, makeRelay } from './harness.js';
 
-const { ClubCodes, ClubStrikes, newClubCode, normalizeClubCode } = await import('../src/protocol.js');
+const { ClubCodes, ClubStrikes, addressKey, newClubCode, normalizeClubCode } = await import('../src/protocol.js');
 
 const realNow = Date.now;
 afterEach(() => {
@@ -125,6 +125,41 @@ describe('club codes', () => {
     now += 10 * 60 * 1000 + 1;
     const later = await open('l', 'create&club=K7QX-M2PA', ip);
     assert.equal((await later.nextJson()).t, 'relay.room');
+  });
+
+  test('KLD-136: 3 unknown room codes per address, then even a valid code is refused (join-limit)', async () => {
+    let now = 1_000_000;
+    const joinStrikes = new ClubStrikes({ limit: 3, now: () => now });
+    const { open } = makeRelay({}, { joinStrikes });
+    const host = await open('h', 'create');
+    const { code } = await host.nextJson();
+    const ip = { 'CF-Connecting-IP': '2001:db8:1:2::7' };
+    for (const wrong of ['22222', '33333', 'not-a-code']) {
+      const g = await open('g', `join=${wrong}`, ip);
+      assert.equal((await g.nextJson()).message.startsWith('no room with code'), true);
+    }
+    // Another address of the same /64 counts as the same client.
+    const blocked = await open('b', `join=${code}`, { 'CF-Connecting-IP': '2001:db8:1:2:ffff::1' });
+    const refusal = await blocked.nextJson();
+    assert.equal(refusal.error, 'join-limit');
+    assert.equal(refusal.message.startsWith(`no room with code ${code}`), true);
+    const resume = await open('r', `resume=${code}&key=00`, ip);
+    assert.equal((await resume.nextJson()).error, 'join-limit');
+    const other = await open('o', `join=${code}`, { 'CF-Connecting-IP': '198.51.100.1' });
+    assert.deepEqual(await host.nextJson(), { t: 'relay.peer' });
+    await other.close();
+    now += 10 * 60 * 1000 + 1;
+    await open('l', `join=${code}`, ip);
+    assert.equal((await host.nextJson()).t, 'relay.left');
+    assert.deepEqual(await host.nextJson(), { t: 'relay.peer' }, 'the window has passed');
+  });
+
+  test('KLD-136: addressKey groups IPv6 by /64', () => {
+    assert.equal(addressKey('203.0.113.7'), '203.0.113.7');
+    assert.equal(addressKey('2001:db8:1:2::7'), '2001:db8:1:2::/64');
+    assert.equal(addressKey('2001:0db8:0001:0002:ffff::1'), '2001:db8:1:2::/64');
+    assert.equal(addressKey('2001:db8::1'), '2001:db8:0:0::/64');
+    assert.equal(addressKey('::1'), '0:0:0:0::/64');
   });
 
   test('ClubCodes.check: normalised, labels and comments ignored', async () => {

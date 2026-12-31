@@ -138,11 +138,15 @@ commented in `compose.yaml` and `Caddyfile`). Then `https://relay.example.org/` 
 
 ## Limits and known gaps
 
-- **Rate limit behind a proxy:** after 10 wrong codes from one address within 10 minutes that address is refused
-  for the rest of the window. Behind Caddy every player has Caddy's address, so the limit is **shared**: someone
-  guessing codes can lock everyone out for up to 10 minutes. (A follow-up could let the relay trust
-  `X-Forwarded-For` from its own proxy.) Codes have about 40 bits, so guessing is hopeless either way.
-- Up to 500 open rooms, frames up to 256 Ki characters, one guest per room (as `klunki relay`).
+- **Rate limits per address:** after 10 wrong club codes from one address within 10 minutes that address is
+  refused for the rest of the window; the same after 20 unknown room codes (KLD-136); and one address may have at
+  most 20 rooms open (`--max-rooms-per-address`). Behind Caddy every connection comes from Caddy, so
+  `compose.yaml` starts the relay with `--trust-proxy` for the private address ranges: the relay then counts the
+  client address Caddy puts into `X-Forwarded-For`. Without that flag (e.g. `docker run` without Caddy) the
+  header is ignored, and behind a proxy all players would share one count. Codes have about 40 bits, so guessing
+  is hopeless either way.
+- Up to 500 open rooms, frames up to 256 Ki characters (a message split into many WebSocket frames is cut at
+  the same size), one guest per room (as `klunki relay`).
 - Image digests are not pinned yet (`dart:3.13.7`, `caddy:2.10.2`): pin them with `@sha256:…` after the first
   pull if you want reproducible builds.
 - The image has not been built by the project yet (see the status note at the top).

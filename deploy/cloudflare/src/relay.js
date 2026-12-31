@@ -31,6 +31,8 @@ import {
   relayErrorClubMissing,
   relayErrorClubWrong,
   relayErrorHostAway,
+  relayErrorJoinLimit,
+  addressKey,
   relayGuestsParam,
   relayKeyParam,
   relayMaxGuests,
@@ -68,8 +70,13 @@ function list(value) {
     .filter((s) => s !== '');
 }
 
-/** Builds the Worker; tests pass their own strike counter. */
-export function createRelay({ strikes = new ClubStrikes() } = {}) {
+/**
+ * Builds the Worker; tests pass their own strike counters. `joinStrikes`
+ * (KLD-136) counts joins and resumes that named no open room, per address:
+ * after 20 within 10 minutes that address is refused, also with a valid
+ * code. Like `strikes` it lives in one isolate, so it is a brake, not a wall.
+ */
+export function createRelay({ strikes = new ClubStrikes(), joinStrikes = new ClubStrikes({ limit: 20 }) } = {}) {
   let codes = null; // ClubCodes of the current CLUB_CODES text
 
   function clubCodes(textValue) {
@@ -109,13 +116,24 @@ export function createRelay({ strikes = new ClubStrikes() } = {}) {
         return text(403, 'Klunki relay: this web page may not use the relay.\n');
       }
       const query = url.searchParams;
+      const address = addressKey(request.headers.get('CF-Connecting-IP') ?? '?');
+      const joinBlocked = (code) =>
+        joinStrikes.blocked(address)
+          ? refuse(
+              `no room with code ${code}: too many unknown room codes from this address, try again in a few minutes`,
+              relayErrorJoinLimit,
+            )
+          : null;
+      const unknown = (code) => {
+        joinStrikes.strike(address);
+        return refuse(`no room with code ${code}`);
+      };
 
       // Club codes (KLD-112) are checked before anything else, so a refused
       // client learns nothing about rooms.
       if (typeof env.CLUB_CODES === 'string') {
         const raw = query.get(relayClubParam);
         if (raw === null || raw.trim() === '') return refuse(relayClubMissingText, relayErrorClubMissing);
-        const address = request.headers.get('CF-Connecting-IP') ?? '?';
         if (strikes.blocked(address)) {
           return refuse('too many wrong club codes, try again later', relayErrorClubWrong);
         }
@@ -141,23 +159,27 @@ export function createRelay({ strikes = new ClubStrikes() } = {}) {
       const join = query.get('join');
       if (join !== null) {
         const code = normalizeRoomCode(join);
-        if (code === null) return refuse(`no room with code ${join.trim().toUpperCase()}`);
+        const blocked = joinBlocked(code ?? join.trim().toUpperCase());
+        if (blocked !== null) return blocked;
+        if (code === null) return unknown(join.trim().toUpperCase());
         const response = await room(env, 'join', code);
         if (response.status === 101) return response;
         if (response.status === 409) return refuse(`room ${code} is full`);
         if (response.status === 423) {
           return refuse(`the host of room ${code} is away, try again in a moment`, relayErrorHostAway);
         }
-        return refuse(`no room with code ${code}`);
+        return unknown(code);
       }
       const resume = query.get(relayResumeParam);
       if (resume !== null) {
         // KLD-120: the host comes back; a wrong key reads like an unknown code.
         const code = normalizeRoomCode(resume);
-        if (code === null) return refuse(`no room with code ${resume.trim().toUpperCase()}`);
+        const blocked = joinBlocked(code ?? resume.trim().toUpperCase());
+        if (blocked !== null) return blocked;
+        if (code === null) return unknown(resume.trim().toUpperCase());
         const response = await room(env, 'resume', code, query.get(relayKeyParam) ?? '');
         if (response.status === 101) return response;
-        return refuse(`no room with code ${code}`);
+        return unknown(code);
       }
       return refuse('bad request: use ?create or ?join=CODE');
     },
