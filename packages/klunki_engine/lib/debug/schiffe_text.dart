@@ -100,7 +100,7 @@ class SchiffeText extends TextGame {
     final name = p['ship'] == null ? '' : SchiffeGame.shipName(p['ship'] as int);
     final s = switch (p['result']) {
       'miss' => '$me fires at $at: miss.',
-      'hit' => '$me fires at $at: hit on a $name!',
+      'hit' => '$me fires at $at: hit!',
       _ => '$me fires at $at: $name sunk! (${playerName(opp)} has ${game.shipsRemaining(opp)} ships left)',
     };
     if (event.winner != null) return '$s All of ${playerName(opp)}\'s ships are sunk: $me wins!';

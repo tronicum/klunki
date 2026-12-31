@@ -22,7 +22,7 @@ proposals WortSalat and KlunkerKombi are kept for future games.
 | `muehle` | Mühle | Nine Men's Morris |
 | `quartett-trumpf` | Quartett (Trumpf) | hidden info, decks; rules version 3 (2: KLD-100 "≤3 cards: choose" house rule; 3: engine PRNG, KLD-072) |
 | `quartett-sets` | Quartett (Sets) | hidden info, decks; rules version 2 (engine PRNG) |
-| `schiffe` | Schiffe versenken | hidden info; fleet of 6 ships; rules version 2 (engine PRNG) |
+| `schiffe` | Schiffe versenken | hidden info; fleet of 6 ships; rules version 3 (2: engine PRNG; 3: a plain hit no longer carries the ship length, KLD-134) |
 | `gostrategy` | GoStrategy | hidden ranks, capture the flag; rules version 2 (engine PRNG) |
 | `chess` | Schach | network: yes (KLD-059 step 3); the host chooses Weiß / Schwarz / Zufällig (step 4a, `GameConfig.chessWhite`, config key `white`); rules version 4: chess clock (KLD-126, `GameConfig.chessClock`, config key `clock`, e.g. `"900+10"`, only written with a clock) |
 | `wordtiles` | Wortgewandt | word tile game; hidden racks; rules version 7 (6: engine PRNG, KLD-072; 7: tile sets and word lists for fr, es, ar, fa with right-to-left reading for ar/fa, KLD-132; KLD-094 step 6: "Trotzdem zulassen" needs the other player; word list hashes in the fingerprint; step 9: house rule "Joker tauschen", `GameConfig.jokerSwap`, config key `joker`, off by default; step 10: "Restpunkte abziehen", `GameConfig.rackPenalty`, config key `rest: false` only when off); network (step 6), 3–4 players over the network as a table (KLD-088 step 4, protocol 4 negotiated only for tables, 2 players stay protocol 3); released in the app (step 7); word lists load on demand (not precached in the PWA), licences in `docs/legal/third-party-data.md` |

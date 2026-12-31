@@ -132,11 +132,56 @@ Future<void> setUpBoth(WidgetTester tester, GameController c) async {
   expect(gameOf(c).phase, GoStrategyPhase.play);
 }
 
+/// Replaces [goSetupSeed] with the [seeds] in turn (then counting on from
+/// the last), for known drafts; restored after the test.
+void fixSetupSeeds(List<int> seeds) {
+  var i = 0;
+  goSetupSeed = () => i < seeds.length ? seeds[i++] : seeds.last + i++;
+  addTearDown(() => goSetupSeed = secureSeed);
+}
+
 void main() {
   group('setup', () {
+    // KLD-134: the game seed goes to the guest in `welcome`; the drafts must
+    // not be derivable from it (and must differ between the players).
+    testWidgets('the pre-filled drafts come from fresh seeds, not from the game seed', (tester) async {
+      phone(tester);
+      Future<(Map<int, GoPiece>, Map<int, GoPiece>)> drafts(int gameSeed) async {
+        await pumpGame(tester, 'gostrategy', seed: gameSeed);
+        final a = shown(tester, Player.a);
+        await tapKey(tester, 'go-done');
+        await acknowledge(tester);
+        final b = shown(tester, Player.b);
+        await tester.pumpWidget(const SizedBox());
+        return (a, b);
+      }
+
+      // The real secure source: neither draft is the old seed-derived one,
+      // A's and B's differ, even for a seed where `seed * 2 + 1` is not
+      // exact in a double (the web rounded B's seed to A's).
+      const big = (1 << 53) - 1;
+      for (final seed in [1, big]) {
+        final (a, b) = await drafts(seed);
+        expect(a, isNot(GoStrategyGame.setupToSquares(Player.a, GoStrategyGame.randomSetup(seed * 2))));
+        expect(b, isNot(GoStrategyGame.setupToSquares(Player.b, GoStrategyGame.randomSetup(seed * 2 + 1))));
+        expect(GoStrategyGame.setupFromSquares(Player.a, a), isNot(GoStrategyGame.setupFromSquares(Player.b, b)));
+      }
+
+      // With the seam fixed, the drafts are the same whatever the game seed.
+      fixSetupSeeds([101, 202]);
+      final first = await drafts(1);
+      fixSetupSeeds([101, 202]);
+      final second = await drafts(987654321);
+      expect(second.$1, first.$1);
+      expect(second.$2, first.$2);
+      expect(first.$1, GoStrategyGame.setupToSquares(Player.a, GoStrategyGame.randomSetup(101)));
+      expect(first.$2, GoStrategyGame.setupToSquares(Player.b, GoStrategyGame.randomSetup(202)));
+    });
+
     testWidgets('on the real board: random start, legend, shuffle, swap by taps; Fertig submits the squares',
         (tester) async {
       phone(tester);
+      fixSetupSeeds([11, 12]);
       final c = await pumpGame(tester, 'gostrategy');
       expect(find.text('Stelle deine Armee auf (Anna)'), findsOneWidget);
       expect(
@@ -161,9 +206,9 @@ void main() {
       }
       expect(squareOf(tester, 50).dimmed, isFalse);
 
-      // The initial draft is X's seeded random setup, on its squares.
+      // The initial draft is X's random setup of a fresh seed, on its squares.
       final first = shown(tester, Player.a);
-      expect(first, GoStrategyGame.setupToSquares(Player.a, GoStrategyGame.randomSetup(c.config.seed * 2)));
+      expect(first, GoStrategyGame.setupToSquares(Player.a, GoStrategyGame.randomSetup(11)));
 
       await tapKey(tester, 'go-shuffle');
       final shuffled = shown(tester, Player.a);
@@ -245,6 +290,7 @@ void main() {
     testWidgets('hot-seat: the cover hides X\'s setup; O gets its own board editor and sees nothing of X',
         (tester) async {
       phone(tester);
+      fixSetupSeeds([11, 12]);
       final c = await pumpGame(tester, 'gostrategy');
       await tapKey(tester, 'go-done');
       expect(c.needsHandover, isTrue);
@@ -254,7 +300,7 @@ void main() {
       await acknowledge(tester);
 
       expect(find.text('Stelle deine Armee auf (Ben)'), findsOneWidget);
-      expect(shown(tester, Player.b), GoStrategyGame.setupToSquares(Player.b, GoStrategyGame.randomSetup(c.config.seed * 2 + 1)));
+      expect(shown(tester, Player.b), GoStrategyGame.setupToSquares(Player.b, GoStrategyGame.randomSetup(12)));
       // Only O's own (blue) tiles anywhere; X's rows are dimmed and empty.
       for (final t in tester.widgetList<GoPieceTile>(find.byType(GoPieceTile))) {
         expect(t.owner, Player.b);

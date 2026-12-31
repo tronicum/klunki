@@ -37,6 +37,15 @@ Player goViewer(GameController c) {
 /// zoom. Each player keeps their own view of setup and of play (hot-seat:
 /// the turned board of the player to move, set behind the handover cover);
 /// a new game starts with the whole board.
+/// The seed of every setup draft and shuffle (KLD-134): fresh secure
+/// randomness on this device, never derived from the game seed. The game
+/// seed goes to the guest in `welcome`, so a draft built from it let the
+/// other player work out the pre-filled setup (and on the web `seed * 2 + 1`
+/// rounded to `seed * 2` for large seeds, giving both players the same
+/// draft). Tests replace it to get known drafts.
+@visibleForTesting
+int Function() goSetupSeed = secureSeed;
+
 class GoStrategyBoard extends StatefulWidget {
   final GameController controller;
 
@@ -47,7 +56,6 @@ class GoStrategyBoard extends StatefulWidget {
 }
 
 class _GoStrategyBoardState extends State<GoStrategyBoard> with TickerProviderStateMixin {
-  final Random _rng = Random();
   late GameTransport _transport;
   late final AnimationController _reveal = AnimationController(vsync: this, duration: goRevealDuration)
     ..addStatusListener((s) {
@@ -250,15 +258,14 @@ class _GoStrategyBoardState extends State<GoStrategyBoard> with TickerProviderSt
 
   // ----------------------------------------------------------------- setup
 
-  /// [p]'s draft (square → piece), starting from the seeded random setup.
-  Map<int, GoPiece> _draftOf(Player p) => _draft.putIfAbsent(
-        p,
-        () => GoStrategyGame.setupToSquares(
-            p, GoStrategyGame.randomSetup(controller.config.seed * 2 + (p == Player.a ? 0 : 1))),
-      );
+  /// [p]'s draft (square → piece), starting from a random setup of a fresh
+  /// secure seed ([goSetupSeed]); nothing of it leaves the device before
+  /// the player confirms the setup.
+  Map<int, GoPiece> _draftOf(Player p) =>
+      _draft.putIfAbsent(p, () => GoStrategyGame.setupToSquares(p, GoStrategyGame.randomSetup(goSetupSeed())));
 
   void _shuffle(Player p) => setState(() {
-        _draft[p] = GoStrategyGame.setupToSquares(p, GoStrategyGame.randomSetup(_rng.nextInt(1 << 31)));
+        _draft[p] = GoStrategyGame.setupToSquares(p, GoStrategyGame.randomSetup(goSetupSeed()));
         _swapFirst = null;
         _rejected = null;
       });

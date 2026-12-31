@@ -325,8 +325,10 @@ final List<GameSpec> gameSpecs = [
       hiddenInformation: true, redaction: const QuartettRedaction(), usesDeck: true, rulesVersion: 2),
   // Rules 2 (KLD-072, also below): the engine PRNG; `autoplace` and
   // `autosetup` place differently for the same seed.
+  // Rules 3 (KLD-134): a plain hit no longer carries the ship's length
+  // (`ship` only on `sunk`).
   GameSpec('schiffe', 'Schiffe versenken', (_, __) => SchiffeGame(),
-      hiddenInformation: true, redaction: const SchiffeRedaction(), rulesVersion: 2),
+      hiddenInformation: true, redaction: const SchiffeRedaction(), rulesVersion: 3),
   GameSpec('gostrategy', 'GoStrategy', (_, __) => GoStrategyGame(),
       hiddenInformation: true, redaction: const GoStrategyRedaction(), rulesVersion: 2),
   // KLD-059: hot-seat in the app since step 2, network play since step 3.

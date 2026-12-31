@@ -970,7 +970,7 @@ void main() {
       index: 1,
       player: Player.a,
       move: const {'action': 'fire', 'row': 4, 'col': 4},
-      event: const GameEvent(payload: {'row': 4, 'col': 4, 'result': 'hit', 'ship': 4}),
+      event: const GameEvent(payload: {'row': 4, 'col': 4, 'result': 'hit'}),
     );
     expect(describeSchiffeMove(deL10n, fire), 'schießt auf E5: Treffer');
   });

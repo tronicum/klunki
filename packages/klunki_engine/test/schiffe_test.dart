@@ -258,7 +258,9 @@ void main() {
     test('hit keeps turn, sunk detected', () {
       final g = smallGame();
       var e = g.applyMove(fire(7, 5))!;
-      expect(e.payload, {'row': 7, 'col': 5, 'result': 'hit', 'ship': 2});
+      // KLD-134: no ship length on a plain hit (only once sunk).
+      expect(e.payload, {'row': 7, 'col': 5, 'result': 'hit'});
+      expect(e.payload.containsKey('ship'), isFalse);
       expect(g.currentPlayer, Player.a);
       expect(g.targetGrid(Player.a)[7][5], ShotMark.hit);
       expect(g.ownGrid(Player.b)[7][5], SchiffeCell.hit);

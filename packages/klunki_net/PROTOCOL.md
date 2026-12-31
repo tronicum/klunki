@@ -430,7 +430,10 @@ host only; the host's answers to it carry nothing of the host's own data.
 
 - `event`: `{winner?, draw?, payload}`, the engine's event as the guest may
   see it (`Redaction.redactPayload`). Shot results, fights (both ranks) and
-  Trumpf tricks (both cards) are public. In Quartett (Sets) the card the
+  Trumpf tricks (both cards) are public; a Schiffe shot result is
+  `{row, col, result: miss|hit|sunk}`, with the ship's length `ship` only on
+  `sunk` (rules 3, KLD-134: a plain hit tells nothing about the ship's size).
+  In Quartett (Sets) the card the
   host draws is replaced by `drew: true`.
 - `view`: the guest's complete view of the game after the move, JSON
   (`SchiffeGame.viewJson` / `QuartettGame.viewJson` / `GoStrategyGame.viewJson`):

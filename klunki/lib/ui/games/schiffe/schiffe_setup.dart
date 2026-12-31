@@ -50,7 +50,6 @@ class SchiffeSetup extends StatefulWidget {
 }
 
 class _SchiffeSetupState extends State<SchiffeSetup> with TickerProviderStateMixin {
-  final Random _rng = Random();
   SchiffeDraft? _draft;
 
   /// Explicitly selected ship (placed or in the harbour). Without one, the
@@ -297,7 +296,7 @@ class _SchiffeSetupState extends State<SchiffeSetup> with TickerProviderStateMix
   }
 
   void _random() => setState(() {
-        _draft!.randomize(_rng.nextInt(1 << 31));
+        _draft!.randomize(secureSeed()); // KLD-134: secure, not dart:math Random()
         _selected = null;
         _ok();
       });

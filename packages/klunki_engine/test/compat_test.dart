@@ -30,7 +30,8 @@ void main() {
     // KLD-130: the special vehicle deck (a new key; the other decks are unchanged).
     'quartett-trumpf/special': (3, 1, 'bfffc914107dbba224d4b32c3a3eea4e'),
     'quartett-sets/special': (2, 1, 'ae25b59d29c99ab5323d8a69c5b28cd6'),
-    'schiffe': (2, 1, '372bb8310b020f23ee9328eb838c0a4c'),
+    // Rules 3 (KLD-134): no ship length on a plain hit.
+    'schiffe': (3, 1, '372bb8310b020f23ee9328eb838c0a4c'),
     'gostrategy': (2, 1, 'd1b9bdcaf3d263cb700033edd0c0cf3e'),
     // Rules 4 (KLD-126): the clock (`clock` config, `timeout` and pause moves).
     'chess': (4, 1, '5f2d81a850dc003d33424219c180126a'),

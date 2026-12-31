@@ -331,7 +331,9 @@ class SchiffeGame extends Game {
       'row': row,
       'col': col,
       'result': ship.sunk ? 'sunk' : 'hit',
-      'ship': ship.placement.length,
+      // The length only once sunk (KLD-134, rules 3): on a plain hit it
+      // would tell the shooter the ship's size before the UI shows it.
+      if (ship.sunk) 'ship': ship.placement.length,
     };
     if (target.remaining == 0) {
       _winner = player;

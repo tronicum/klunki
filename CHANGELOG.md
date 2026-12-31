@@ -8,6 +8,11 @@ short German summary ("Kurz") for the store notes and the testers.
 ## [Unreleased]
 
 ### Games
+- **Fairer secrets in GoStrategy and Schiffe versenken** (KLD-134): the army a GoStrategy player finds
+  pre-arranged (and "Mischen") now comes from fresh randomness on the own device, not from the game number the
+  other player also knows; in a browser both players could even get the same arrangement. In Schiffe versenken
+  a hit no longer tells a modified app the ship's size (only a sunk ship does), and "Zufällig" uses secure
+  randomness. Schiffe versenken needs the same app version on both devices again.
 - **New game "Rauswurf"** (en "Ludo", KLD-131, step 1): the classic race game with four pawns each for 2–4
   players on one device. Tap the die, then a glowing pawn; a 6 brings a pawn out and rolls again, landing on
   someone else's pawn sends it back to its house. The table rules are on: three tries for a 6 while nothing
